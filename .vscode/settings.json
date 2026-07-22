@@ -1,0 +1,14 @@
+{
+    "chat.tools.terminal.autoApprove": {
+        "pip3": true,
+        "xhost": true,
+        "cp": true,
+        "docker pull": true,
+        "docker run": true,
+        "docker build": true,
+        "tee": true,
+        "true": true,
+        "pv": true,
+        "ssh": true
+    }
+}

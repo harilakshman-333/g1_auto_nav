@@ -1,0 +1,21 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# Dockerfile.audio  (Domain 0)
+# voice_query node — captures G1 mic via UDP multicast, runs Whisper,
+# publishes to /semantic_nav/query.  Also handles TTS callbacks.
+# Kept separate from robot so audio can be restarted without
+# disrupting the TF/joint-state pipeline.
+# ─────────────────────────────────────────────────────────────────────────────
+FROM g1_auto_nav_base:latest
+
+ENV RMW_IMPLEMENTATION=rmw_cyclonedds_cpp
+ENV ROS_DOMAIN_ID=0
+
+# LOCAL_IP must be set at runtime to the host's IP on the 192.168.123.x subnet.
+# Example: docker run -e LOCAL_IP=192.168.123.5 ...
+ENV LOCAL_IP=192.168.123.220
+
+CMD ["bash", "-c", \
+     "source /opt/ros/kilted/setup.bash && \
+      source /ws/winter/install/setup.bash && \
+      ros2 run g1_audio voice_query \
+        --ros-args -p local_ip:=${LOCAL_IP}"]

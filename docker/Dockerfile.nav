@@ -1,0 +1,24 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# Dockerfile.nav  (Domain 1)
+# Nav2 bringup + optional semantic navigation nodes.
+# Uses FastDDS. Separate from perception so Nav2 can be restarted
+# independently without tearing down SLAM.
+# ─────────────────────────────────────────────────────────────────────────────
+FROM g1_auto_nav_base:latest
+
+ENV RMW_IMPLEMENTATION=rmw_fastrtps_cpp
+ENV ROS_DOMAIN_ID=1
+
+# Default: localization mode with semantic nav enabled.
+# Override SEMANTIC and SEMANTIC_MAP at runtime via environment variables.
+ENV SEMANTIC=false
+ENV SEMANTIC_MAP=/data/semantic_map.json
+ENV USE_LOCALIZATION=False
+
+CMD ["bash", "-c", \
+     "source /opt/ros/kilted/setup.bash && \
+      source /ws/winter/install/setup.bash && \
+      ros2 launch g1_bridge g1_nav.launch.xml \
+        use_localization:=${USE_LOCALIZATION} \
+        semantic:=${SEMANTIC} \
+        semantic_map:=${SEMANTIC_MAP}"]

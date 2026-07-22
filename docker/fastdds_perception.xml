@@ -1,0 +1,23 @@
+# FastDDS configuration for Domain 1 containers.
+# Restricts discovery to localhost / local network so Nav2 and RTABMap
+# don't interfere with Domain 0 traffic.
+#
+# Mount into containers as: -v ./fastdds_perception.xml:/fastdds.xml
+# Set env var:  FASTRTPS_DEFAULT_PROFILES_FILE=/fastdds.xml
+<?xml version="1.0" encoding="UTF-8" ?>
+<profiles xmlns="http://www.eprosima.com/XMLSchemas/fastRTPS_Profiles">
+  <transport_descriptors>
+    <transport_descriptor>
+      <transport_id>udp_transport</transport_id>
+      <type>UDPv4</type>
+    </transport_descriptor>
+  </transport_descriptors>
+  <participant profile_name="default_profile" is_default_profile="true">
+    <rtps>
+      <userTransports>
+        <transport_id>udp_transport</transport_id>
+      </userTransports>
+      <useBuiltinTransports>false</useBuiltinTransports>
+    </rtps>
+  </participant>
+</profiles>

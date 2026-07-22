@@ -1,0 +1,60 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# Dockerfile.base
+# Shared ROS 2 Kilted base image for all g1_auto_nav containers.
+# Built once, shared by robot, perception, nav, and semantic services.
+# ─────────────────────────────────────────────────────────────────────────────
+FROM osrf/ros:kilted-desktop
+
+ARG DEBIAN_FRONTEND=noninteractive
+
+# ── System packages ──────────────────────────────────────────────────────────
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    python3-pip \
+    python3-colcon-common-extensions \
+    python3-vcstool \
+    ros-kilted-nav2-bringup \
+    ros-kilted-nav2-msgs \
+    ros-kilted-rtabmap-ros \
+    ros-kilted-imu-filter-madgwick \
+    ros-kilted-depthimage-to-laserscan \
+    ros-kilted-pointcloud-to-laserscan \
+    ros-kilted-domain-bridge \
+    ros-kilted-tf2-tools \
+    ros-kilted-robot-state-publisher \
+    ros-kilted-xacro \
+    ros-kilted-realsense2-camera \
+    ros-kilted-rmw-cyclonedds-cpp \
+    ros-kilted-rmw-fastrtps-cpp \
+    git \
+    curl \
+    wget \
+    vim \
+    && rm -rf /var/lib/apt/lists/*
+
+# ── Python packages ───────────────────────────────────────────────────────────
+RUN pip3 install --no-cache-dir \
+    faster-whisper \
+    transformers \
+    torch \
+    scikit-learn \
+    scipy \
+    rich \
+    requests \
+    numpy \
+    opencv-python-headless
+
+# ── Workspace build ───────────────────────────────────────────────────────────
+WORKDIR /ws/winter
+COPY . /ws/winter/src/SemOpenVoc-Nav/
+
+RUN cd /ws/winter/src/SemOpenVoc-Nav && \
+    vcs import ../../ < deps.repos || true
+
+RUN . /opt/ros/kilted/setup.sh && \
+    colcon build --symlink-install 2>&1 | tee /ws/winter/build.log
+
+# Source both ROS and workspace on every shell entry
+RUN echo "source /opt/ros/kilted/setup.bash" >> /etc/bash.bashrc && \
+    echo "source /ws/winter/install/setup.bash" >> /etc/bash.bashrc
+
+WORKDIR /ws/winter

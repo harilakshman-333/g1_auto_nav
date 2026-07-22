@@ -1,0 +1,40 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# Dockerfile.sam3
+# SAM3 + FastAPI segmentation server. Requires NVIDIA runtime.
+# Run on a GPU-equipped machine (local or remote).
+# ─────────────────────────────────────────────────────────────────────────────
+FROM nvidia/cuda:12.4.0-cudnn8-runtime-ubuntu24.04
+
+ARG DEBIAN_FRONTEND=noninteractive
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    python3-pip \
+    python3-dev \
+    libglib2.0-0 \
+    libsm6 \
+    libxrender1 \
+    libxext6 \
+    git \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN pip3 install --no-cache-dir \
+    torch torchvision --index-url https://download.pytorch.org/whl/cu124
+RUN pip3 install --no-cache-dir \
+    fastapi \
+    uvicorn[standard] \
+    python-multipart \
+    Pillow \
+    opencv-python-headless \
+    numpy
+
+# SAM3 — clone and install per https://github.com/facebookresearch/sam3
+WORKDIR /opt
+RUN git clone https://github.com/facebookresearch/sam3.git && \
+    cd sam3 && pip3 install -e .
+
+WORKDIR /app
+COPY ../g1_semantic_nav/sam3_server.py /app/sam3_server.py
+
+EXPOSE 8000
+
+CMD ["python3", "sam3_server.py"]

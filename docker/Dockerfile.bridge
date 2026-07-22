@@ -1,0 +1,16 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# Dockerfile.bridge
+# domain_bridge node — spans Domain 0 and Domain 1.
+# Must NOT have ROS_DOMAIN_ID set; it manages both domains internally
+# via bridge_config.yaml.
+# ─────────────────────────────────────────────────────────────────────────────
+FROM g1_auto_nav_base:latest
+
+# domain_bridge needs both DDS implementations available
+ENV RMW_IMPLEMENTATION=rmw_cyclonedds_cpp
+# Intentionally no ROS_DOMAIN_ID — bridge_config.yaml sets from/to domains
+
+CMD ["bash", "-c", \
+     "source /opt/ros/kilted/setup.bash && \
+      source /ws/winter/install/setup.bash && \
+      ros2 launch g1_bridge g1_domain_bridge.launch.xml"]

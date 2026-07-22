@@ -1,0 +1,14 @@
+# CycloneDDS configuration for Domain 0 containers.
+# Restricts DDS to the robot subnet so discovery storms don't bleed
+# onto other network interfaces.
+#
+# Mount into containers as: -v ./cyclone_robot.xml:/cyclone.xml
+# Set env var:  CYCLONEDDS_URI=file:///cyclone.xml
+<CycloneDDS>
+  <Domain>
+    <General>
+      <NetworkInterfaceAddress>192.168.123.0/24</NetworkInterfaceAddress>
+      <AllowMulticast>true</AllowMulticast>
+    </General>
+  </Domain>
+</CycloneDDS>

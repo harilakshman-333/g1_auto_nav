@@ -1,0 +1,18 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# Dockerfile.perception  (Domain 1)
+# Livox driver + RTABMap SLAM/localization + IMU filter.
+# Uses FastDDS. Runs on --network host for the Livox UDP broadcast.
+# ─────────────────────────────────────────────────────────────────────────────
+FROM g1_auto_nav_base:latest
+
+# FastDDS for Domain 1
+ENV RMW_IMPLEMENTATION=rmw_fastrtps_cpp
+ENV ROS_DOMAIN_ID=1
+
+# Livox SDK2 must be pre-installed if not in base image:
+# RUN apt-get update && apt-get install -y ros-kilted-livox-ros-driver2
+
+CMD ["bash", "-c", \
+     "source /opt/ros/kilted/setup.bash && \
+      source /ws/winter/install/setup.bash && \
+      ros2 launch g1_bridge g1_perception.launch.xml localization:=false"]

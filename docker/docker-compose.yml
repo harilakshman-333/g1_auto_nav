@@ -1,0 +1,157 @@
+# =============================================================================
+# docker-compose.yml
+# SemOpenVoc-Nav — full stack orchestration for the Unitree G1
+# (Dex3 grippers, no waist, head camera + head lidar).
+#
+# ALL services use network_mode: host — required for:
+#   - DDS multicast discovery (ROS 2 topics across containers)
+#   - Livox lidar UDP broadcast
+#   - G1 SDK CycloneDDS on 192.168.123.x subnet
+#   - Mic UDP multicast from the G1
+#
+# Usage:
+#   docker compose build
+#   docker compose up robot bridge          # Phase 6.1 TF check
+#   docker compose up robot perception bridge          # Phase 6.2 SLAM
+#   docker compose up robot perception nav bridge audio  # Phase 8 full stack
+#
+# For RViz on your host:  xhost +local:docker
+# =============================================================================
+
+version: "3.9"
+
+# ── Named volumes ─────────────────────────────────────────────────────────────
+volumes:
+  ros_data:       # RTABMap database (.ros/rtabmap.db), semantic_map.json
+  ros_logs:       # ROS logs from all containers
+
+# ── Common environment & config reused across services ───────────────────────
+x-ros-common: &ros-common
+  build:
+    context: ..
+    dockerfile: docker/Dockerfile.base
+  network_mode: host
+  privileged: true                 # required for USB devices (camera, lidar)
+  environment:
+    - DISPLAY=${DISPLAY}           # pass X11 display for RViz
+    - QT_X11_NO_MITSHM=1
+  volumes:
+    - /tmp/.X11-unix:/tmp/.X11-unix:rw   # X11 socket for RViz
+    - ros_data:/root/.ros                # shared RTABMap DB + semantic map
+    - ros_logs:/root/.ros/log
+  restart: "no"                    # don't auto-restart on failure during dev
+
+# ── Services ──────────────────────────────────────────────────────────────────
+services:
+
+  # ── Domain 0: Robot startup ─────────────────────────────────────────────────
+  robot:
+    <<: *ros-common
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.robot
+    container_name: g1_robot
+    environment:
+      - DISPLAY=${DISPLAY}
+      - RMW_IMPLEMENTATION=rmw_cyclonedds_cpp
+      - ROS_DOMAIN_ID=0
+    devices:
+      - /dev/bus/usb:/dev/bus/usb   # USB camera passthrough
+    profiles: ["robot", "mapping", "nav", "full"]
+
+  # ── Domain 1: Perception (Livox + RTABMap) ──────────────────────────────────
+  perception:
+    <<: *ros-common
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.perception
+    container_name: g1_perception
+    environment:
+      - DISPLAY=${DISPLAY}
+      - RMW_IMPLEMENTATION=rmw_fastrtps_cpp
+      - ROS_DOMAIN_ID=1
+      - LOCALIZATION=${LOCALIZATION:-false}   # override: LOCALIZATION=true docker compose up
+    command: >
+      bash -c "source /opt/ros/kilted/setup.bash &&
+               source /ws/winter/install/setup.bash &&
+               ros2 launch g1_bridge g1_perception.launch.xml
+               localization:=$${LOCALIZATION}"
+    devices:
+      - /dev/bus/usb:/dev/bus/usb
+    profiles: ["mapping", "nav", "full"]
+
+  # ── Domain 1: Navigation (Nav2) ─────────────────────────────────────────────
+  nav:
+    <<: *ros-common
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.nav
+    container_name: g1_nav
+    environment:
+      - DISPLAY=${DISPLAY}
+      - RMW_IMPLEMENTATION=rmw_fastrtps_cpp
+      - ROS_DOMAIN_ID=1
+      - SEMANTIC=${SEMANTIC:-false}
+      - SEMANTIC_MAP=${SEMANTIC_MAP:-/root/.ros/semantic_map.json}
+      - USE_LOCALIZATION=${USE_LOCALIZATION:-False}
+    depends_on:
+      - perception
+    profiles: ["nav", "full"]
+
+  # ── Domain bridge ────────────────────────────────────────────────────────────
+  bridge:
+    <<: *ros-common
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.bridge
+    container_name: g1_bridge
+    environment:
+      - RMW_IMPLEMENTATION=rmw_cyclonedds_cpp
+      # No ROS_DOMAIN_ID — bridge_config.yaml manages both domains
+    profiles: ["mapping", "nav", "full"]
+
+  # ── Domain 0: Audio (voice_query + TTS) ──────────────────────────────────────
+  audio:
+    <<: *ros-common
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.audio
+    container_name: g1_audio
+    environment:
+      - RMW_IMPLEMENTATION=rmw_cyclonedds_cpp
+      - ROS_DOMAIN_ID=0
+      - LOCAL_IP=${LOCAL_IP:-192.168.123.220}   # set to your machine's IP
+    profiles: ["full"]
+
+  # ── Domain 1: Semantic pipeline (offline map build) ───────────────────────────
+  semantic_pipeline:
+    <<: *ros-common
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.nav          # reuse nav image — same deps
+    container_name: g1_semantic_pipeline
+    environment:
+      - RMW_IMPLEMENTATION=rmw_fastrtps_cpp
+      - ROS_DOMAIN_ID=1
+      - SAM3_URL=${SAM3_URL:-http://127.0.0.1:8000}
+      - SEMANTIC_MAP=${SEMANTIC_MAP:-/root/.ros/semantic_map.json}
+    command: >
+      bash -c "source /opt/ros/kilted/setup.bash &&
+               source /ws/winter/install/setup.bash &&
+               ros2 launch g1_semantic_nav semantic_pipeline.launch.xml
+               semantic_map:=$${SEMANTIC_MAP}"
+    profiles: ["semantic"]
+
+  # ── SAM3 GPU server (run on GPU machine, local or remote) ────────────────────
+  sam3:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.sam3
+    container_name: g1_sam3
+    runtime: nvidia
+    environment:
+      - NVIDIA_VISIBLE_DEVICES=all
+      - NVIDIA_DRIVER_CAPABILITIES=compute,utility
+    ports:
+      - "8000:8000"
+    profiles: ["semantic", "full"]
